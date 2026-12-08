@@ -1,0 +1,9 @@
+# DEBUG ONLY (SCT-1800), not for scheduled jobs.
+# The c-s side of the latte vs c-s read comparison on i8g: only the 2 top read steps of
+# 'cassandra_stress_gradual_load_steps_i8g.yaml', with the same 620 threads per loader.
+# c-s uses the Java driver 4.x here, which sends a read to the less loaded of 2 replicas.
+perf_gradual_throttle_steps:
+  read: ['1500000', 'unthrottled']
+
+perf_gradual_step_duration:
+  read: '30m'

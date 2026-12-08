@@ -1,0 +1,62 @@
+# DEBUG ONLY (SCT-1800), not for scheduled jobs.
+# The latte side of the latte vs c-s read comparison on i8g, for a latte build that has
+# the '--replica-selection' and '--tokio-event-interval' options. One cluster, 10-minute steps:
+#   1    the released behaviour: random replica, Tokio's default event interval (61)
+#   2    load-aware replica choice only (what the Java driver 4.x of c-s does)
+#   3    shorter event interval only
+#   4-5  both, with event interval 8 and 1
+#   6    both, with more requests in flight; without them one shard queued reads at 32 x 28
+#   7    both, rate-limited at 1.5M, as the c-s step
+# 32 x 20 per loader is 2,560 requests in flight for 4 loaders; c-s keeps 2,480 (4 x 620).
+
+stress_image:
+  latte: scylladb/hydra-loaders:debug-latte-0.60.0-scylladb-load-aware-v3
+
+perf_gradual_throttle_steps:
+  read:
+    - {threads: 32, concurrency: 20, replica_selection: 'random', event_interval: 61, rate: 'unthrottled'}
+    - {threads: 32, concurrency: 20, replica_selection: 'least-in-flight', event_interval: 61, rate: 'unthrottled'}
+    - {threads: 32, concurrency: 20, replica_selection: 'random', event_interval: 8, rate: 'unthrottled'}
+    - {threads: 32, concurrency: 20, replica_selection: 'least-in-flight', event_interval: 8, rate: 'unthrottled'}
+    - {threads: 32, concurrency: 20, replica_selection: 'least-in-flight', event_interval: 1, rate: 'unthrottled'}
+    - {threads: 32, concurrency: 40, replica_selection: 'least-in-flight', event_interval: 8, rate: 'unthrottled'}
+    - {threads: 32, concurrency: 60, replica_selection: 'least-in-flight', event_interval: 8, rate: '1500000'}
+
+perf_gradual_step_duration:
+  read: '10m'
+
+# The read commands of 'latte-perf-regression-predefined-throughput-steps-tablets.yaml'
+# plus the 2 options above, so the keys match the cache warmup of that test case.
+stress_cmd_r:
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --replica-selection $replica_selection --tokio-event-interval $event_interval
+    --start-cycle 1 --end-cycle 5000000
+    -P row_count=20000000 -P offset=0
+    -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --replica-selection $replica_selection --tokio-event-interval $event_interval
+    --start-cycle 5000001 --end-cycle 10000000
+    -P row_count=20000000 -P offset=5000000
+    -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --replica-selection $replica_selection --tokio-event-interval $event_interval
+    --start-cycle 10000001 --end-cycle 15000000
+    -P row_count=20000000 -P offset=10000000
+    -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --replica-selection $replica_selection --tokio-event-interval $event_interval
+    --start-cycle 15000001 --end-cycle 20000000
+    -P row_count=20000000 -P offset=15000000
+    -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
