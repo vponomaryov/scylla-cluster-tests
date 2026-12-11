@@ -1,0 +1,23 @@
+# Read steps of the latte twin of the c-s i8g steps jobs (SCT-1800).
+# The rates and the step duration are the ones of cassandra_stress_gradual_load_steps_i8g.yaml.
+# Each step sets latte's threads, requests in flight per thread, and Tokio event interval.
+
+# Pinned: a latte bump in the defaults must not change the twin's numbers.
+stress_image:
+  latte: scylladb/latte:0.61.0-scylladb
+
+# 32 x 20 per loader is 2,560 requests in flight for 4 loaders (c-s: 4 x 620 threads).
+# In the SCT-1800 runs, 32 x 40 and 32 x 60 gave less throughput and a higher P99.
+perf_gradual_throttle_steps:
+  read:
+    - {threads: 32, concurrency: 20, event_interval: 8, rate: '500000'}
+    - {threads: 32, concurrency: 20, event_interval: 8, rate: '900000'}
+    - {threads: 32, concurrency: 20, event_interval: 8, rate: '1200000'}
+    - {threads: 32, concurrency: 20, event_interval: 8, rate: '1500000'}
+    - {threads: 32, concurrency: 20, event_interval: 8, rate: 'unthrottled'}
+
+perf_gradual_step_duration:
+  read: '30m'
+
+# SCT-1750: hardware counters per local op, as in the c-s job
+perf_gradual_perf_stat: true

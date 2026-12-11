@@ -1,0 +1,163 @@
+test_metadata:
+  description: >-
+    Latte twin of the c-s predefined-throughput-steps i8g jobs (SCT-1800): preloads
+    a 3-node i8g.4xlarge cluster with 650M rows, then measures latte latency at fixed
+    throughput steps. Read sub-test only.
+  test_type: performance
+  tier: ondemand
+  duration_class: medium
+  supported_backends:
+    - aws
+  stress_tools:
+    - latte
+  features:
+    - tablets
+    - vnodes
+  team_ownership: scylladb/testing-infrastructure
+
+test_duration: 500
+
+# '--start-cycle A --end-cycle B+1' covers the same rows as c-s '-pop seq=A..B'
+# ('--end-cycle' is exclusive). 'row_count' is above the largest cycle,
+# so that latte_cs_alike.rn maps cycle N to key N and does not wrap.
+
+# 650M rows, the c-s prepare ranges. CL=ALL as in c-s.
+# The rate is 93,750/s per loader (c-s: 37,500/s), to save about 40 minutes of the run.
+# The steps start only after the compactions end.
+prepare_write_cmd:
+  - >-
+    latte run --function write --consistency ALL --duration 162500001
+    --threads 60 --concurrency 15 --rate 93750
+    --start-cycle 1 --end-cycle 162500002
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function write --consistency ALL --duration 162500001
+    --threads 60 --concurrency 15 --rate 93750
+    --start-cycle 162500002 --end-cycle 325000003
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function write --consistency ALL --duration 162500001
+    --threads 60 --concurrency 15 --rate 93750
+    --start-cycle 325000003 --end-cycle 487500004
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function write --consistency ALL --duration 162500001
+    --threads 60 --concurrency 15 --rate 93750
+    --start-cycle 487500004 --end-cycle 650000005
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+
+# The 20M-row working set of the read steps, read once with CL=ALL, as in c-s.
+stress_cmd_cache_warmup:
+  - >-
+    latte run --function read --consistency ALL --duration 5000000
+    --threads $threads --concurrency $concurrency
+    --start-cycle 1 --end-cycle 5000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency ALL --duration 5000000
+    --threads $threads --concurrency $concurrency
+    --start-cycle 5000001 --end-cycle 10000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency ALL --duration 5000000
+    --threads $threads --concurrency $concurrency
+    --start-cycle 10000001 --end-cycle 15000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency ALL --duration 5000000
+    --threads $threads --concurrency $concurrency
+    --start-cycle 15000001 --end-cycle 20000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+
+# Read steps: the warmed rows, CL=QUORUM, as in c-s.
+# The load-aware replica choice is the latte default since 0.61.0, as in the Java driver 4.x of c-s.
+# '--tokio-event-interval 8' lets latte reach the cluster limit: SCT-1800 runs got 1.50M ops/s
+# with it and 1.32M without it, at the same P99.
+stress_cmd_r:
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --tokio-event-interval $event_interval
+    --start-cycle 1 --end-cycle 5000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --tokio-event-interval $event_interval
+    --start-cycle 5000001 --end-cycle 10000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --tokio-event-interval $event_interval
+    --start-cycle 10000001 --end-cycle 15000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+  - >-
+    latte run --function read --consistency QUORUM --duration $duration
+    --threads $threads --concurrency $concurrency $throttle
+    --tokio-event-interval $event_interval
+    --start-cycle 15000001 --end-cycle 20000001
+    -P row_count=650000005 -P column_count=1 -P column_size=1024
+    data_dir/latte/latte_cs_alike.rn
+
+# The table of c-s: keyspace1.standard1, RF=3, 1 column of 1 KiB, no compression.
+# SCT adds the ICS compaction to the c-s schema, so it is set here too.
+latte_schema_parameters:
+  keyspace: 'keyspace1'
+  table: 'standard1'
+  replication_factor: 3
+  column_count: 1
+  column_size: 1024
+  compaction_strategy: 'IncrementalCompactionStrategy'
+  speculative_retry: 'NONE'
+
+round_robin: true
+
+n_db_nodes: 3
+n_loaders: 4
+
+instance_type_db: 'i8g.4xlarge'
+instance_type_loader: 'c7i.8xlarge'
+instance_type_monitor: 't3.small'
+use_capacity_reservation: true
+nemesis_add_node_cnt: 0
+
+use_preinstalled_scylla: true
+
+user_prefix: 'latte-perf-regression-predefined-steps'
+argus_email_report_template: email_report_performance.yaml
+
+backtrace_decoding: true
+backtrace_stall_decoding: false
+
+use_mgmt: false
+# No mail to scylla-perf-results until the twin replaces the c-s job.
+email_recipients: ['']
+
+use_hdrhistogram: true
+
+append_scylla_args: '--blocked-reactor-notify-ms 5 --abort-on-lsa-bad-alloc 1 --abort-on-seastar-bad-alloc --abort-on-internal-error 1 --abort-on-ebadf 1'
+append_scylla_yaml:
+  auto_snapshot: false
+
+use_placement_group: true
+use_prepared_loaders: false
+
+adaptive_timeout_store_metrics: false
+
+collect_nvme_diagnostics: true
+
+teardown_validators:
+  nvme:
+    enabled: true
