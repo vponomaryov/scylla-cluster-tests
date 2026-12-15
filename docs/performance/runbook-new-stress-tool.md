@@ -187,6 +187,15 @@ You are not editing the test class. You are producing a parallel config + job se
    | mixed | 1900 | 8000 |
    | read_disk_only | 620 | 1440 |
 
+   On 3x i8g.4xlarge, the latte read twin (SCT-1800) settled at 640 per loader, next to the
+   c-s 620 threads. At 768 per loader a shard saturated and the throughput fell. See
+   [stress-tool-tips.md](stress-tool-tips.md#unthrottled-steps-near-the-cluster-limit).
+
+   **Keep every database-side config file of the old job.** Drop only the files that tune the
+   old tool. A twin that dropped `disable_advanced_rpc_compression.yaml` ran with internode
+   compression on: +17% CPU per read, and 1.09M ops/s against 1.40M with it off. Before the
+   first run, diff the resolved Scylla config of both jobs.
+
 2. **New test-case YAML** if the stress commands differ structurally, e.g.
    `test-cases/performance/latte-perf-regression-predefined-throughput-steps-tablets.yaml`.
 
