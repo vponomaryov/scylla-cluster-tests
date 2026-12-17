@@ -2,6 +2,9 @@
 # The rates and the step duration are the ones of cassandra_stress_gradual_load_steps_i8g.yaml.
 # Each step sets latte's threads, requests in flight per thread, and Tokio event interval.
 
+stress_image:
+  latte: scylladb/hydra-loaders:debug-latte-0.61.0-scylladb-latency-calc-fix
+
 # 64 x 10 per loader is 2,560 requests in flight for 4 loaders (c-s: 4 x 620 threads).
 # In the SCT-1800 runs:
 #   3,072 and 2,816 in flight saturated one shard and queued reads on it;
@@ -17,7 +20,7 @@ perf_gradual_throttle_steps:
     - {threads: 64, concurrency: 10, event_interval: 4, rate: 'unthrottled'}
 
 perf_gradual_step_duration:
-  read: '30m'
+  read: '15m'
 
 # SCT-1750: hardware counters per local op, as in the c-s job
 perf_gradual_perf_stat: true
